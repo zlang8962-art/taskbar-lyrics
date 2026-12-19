@@ -295,6 +295,8 @@ namespace TaskbarLyrics
         public void Dispose() { http.Dispose(); }
     }
 
+    enum SideMode { Edge, Inside, Hover }
+
     sealed class Settings
     {
         public const int DefaultWidth = 256;
@@ -303,6 +305,11 @@ namespace TaskbarLyrics
         public int Width { get; set; }
         public int Inset { get; set; }
         public bool Left { get; set; }
+        public bool AutoVertical { get; set; }
+        public SideMode SideDisplay { get; set; }
+        public bool FromTop { get; set; }
+        public int VerticalInset { get; set; }
+        public int VerticalHeight { get; set; }
         public bool Offline { get; set; }
         public int? TextColor { get; set; }
         public Dictionary<string, int> TrackOffsets { get; set; }
@@ -312,6 +319,9 @@ namespace TaskbarLyrics
             Width = DefaultWidth;
             Inset = DefaultInset;
             Left = true;
+            AutoVertical = true;
+            VerticalInset = 300;
+            VerticalHeight = 220;
             TrackOffsets = new Dictionary<string, int>();
         }
     }
@@ -344,6 +354,9 @@ namespace TaskbarLyrics
             Settings.TrackOffsets = Settings.TrackOffsets ?? new Dictionary<string, int>();
             Settings.Width = Math.Max(140, Math.Min(650, Settings.Width));
             Settings.Inset = Math.Max(0, Math.Min(800, Settings.Inset));
+            Settings.VerticalHeight = Math.Max(60, Math.Min(650, Settings.VerticalHeight));
+            Settings.VerticalInset = Math.Max(0, Math.Min(4000, Settings.VerticalInset));
+            if (!Enum.IsDefined(typeof(SideMode), Settings.SideDisplay)) Settings.SideDisplay = SideMode.Edge;
             Settings.PlayerOffset = ClampOffset(Settings.PlayerOffset);
             if (Settings.TextColor < 0 || Settings.TextColor > 0xFFFFFF) Settings.TextColor = null;
         }

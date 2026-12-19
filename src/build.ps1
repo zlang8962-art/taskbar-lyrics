@@ -14,7 +14,8 @@ $references = @(
     'System.Runtime.dll', 'System.Runtime.WindowsRuntime.dll',
     'System.Runtime.InteropServices.WindowsRuntime.dll', 'System.Net.Http.dll',
     'System.Web.Extensions.dll', 'System.Xaml.dll', 'System.Windows.Forms.dll', 'System.Drawing.dll',
-    'WPF\WindowsBase.dll', 'WPF\PresentationCore.dll', 'WPF\PresentationFramework.dll'
+    'WPF\WindowsBase.dll', 'WPF\PresentationCore.dll', 'WPF\PresentationFramework.dll',
+    'WPF\UIAutomationClient.dll', 'WPF\UIAutomationTypes.dll'
 ) | ForEach-Object { '/r:' + (Join-Path $framework $_) }
 $compilerArgs = @(
     '/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:65001',

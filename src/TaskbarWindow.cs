@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -25,11 +26,22 @@ namespace TaskbarLyrics
         readonly TranslateTransform lineShift = new TranslateTransform();
         readonly Image cover;
         readonly TextBlock coverPlaceholder;
+        readonly DockPanel row;
+        readonly Grid art;
+        readonly StackPanel words;
+        readonly Border caption;
+        readonly VerticalLyrics columns = new VerticalLyrics { Visibility = Visibility.Collapsed };
+        readonly TaskbarButtons buttons = new TaskbarButtons();
         readonly WinEventProc foregroundChanged;
         IntPtr foregroundHook;
         Settings placementSettings;
         Rect previousBounds;
         int? foregroundColor;
+        bool customInk, hasTrack;
+        Brush normalInk = Brushes.White, edgeInk = Brushes.White;
+        Brush edgeBackground = DarkBackground;
+        static readonly Brush DarkBackground = new SolidColorBrush(Color.FromArgb(239, 40, 43, 51));
+        static readonly Brush LightBackground = new SolidColorBrush(Color.FromArgb(243, 248, 248, 250));
 
         public TaskbarWindow()
         {
@@ -42,6 +54,8 @@ namespace TaskbarLyrics
             Background = Brushes.Transparent;
             ShowActivated = false;
             ShowInTaskbar = false;
+            Focusable = false;
+            IsHitTestVisible = false;
             Topmost = true;
             line = MakeLine(13, FontWeights.SemiBold);
             line.TextTrimming = TextTrimming.None;
@@ -57,7 +71,7 @@ namespace TaskbarLyrics
                 Text = "♪", FontSize = 19, Foreground = Brushes.White,
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
             };
-            var art = new Grid {
+            art = new Grid {
                 Width = 30, Height = 30, VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 8, 0),
                 Background = new SolidColorBrush(Color.FromRgb(57, 72, 88)),
@@ -65,23 +79,30 @@ namespace TaskbarLyrics
             };
             art.Children.Add(coverPlaceholder);
             art.Children.Add(cover);
-            var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             words.Children.Add(lineViewport);
             words.Children.Add(nextLine);
-            var row = new DockPanel { Margin = new Thickness(2, 0, 8, 0), ClipToBounds = true, IsHitTestVisible = false };
+            caption = new Border { Child = words, VerticalAlignment = VerticalAlignment.Center };
+            row = new DockPanel { Margin = new Thickness(2, 0, 8, 0), ClipToBounds = true, IsHitTestVisible = false };
             DockPanel.SetDock(art, Dock.Left);
             row.Children.Add(art);
-            row.Children.Add(words);
+            var lyrics = new Grid();
+            lyrics.Children.Add(caption);
+            lyrics.Children.Add(columns);
+            row.Children.Add(lyrics);
             Content = row;
             interop = new WindowInteropHelper(this);
             handle = interop.EnsureHandle();
-            SetWindowLong(handle, ExtendedStyle, GetWindowLong(handle, ExtendedStyle) | 0x08000000 | 0x80 | 0x20);
+            // Layered + transparent passes pointer input through to other processes, including on opaque pixels.
+            const int noActivate = 0x08000000, toolWindow = 0x80, transparent = 0x20;
+            SetWindowLong(handle, ExtendedStyle, GetWindowLong(handle, ExtendedStyle) | noActivate | toolWindow | transparent);
             foregroundChanged = OnForegroundChanged;
             foregroundHook = SetWinEventHook(ForegroundEvent, ForegroundEvent, IntPtr.Zero, foregroundChanged,
                 0, 0, SkipOwnProcess);
         }
 
         public bool HasNativeWindow { get { return IsWindow(handle); } }
+        public bool IsVertical { get; private set; }
 
         static TextBlock MakeLine(double size, FontWeight weight)
         {
@@ -98,6 +119,7 @@ namespace TaskbarLyrics
 
         public void Render(string value, string upcoming, Settings settings, bool showArtwork = true)
         {
+            hasTrack = showArtwork;
             if (line.Text != value)
             {
                 line.Text = value;
@@ -113,11 +135,18 @@ namespace TaskbarLyrics
 
         void UpdateScroll()
         {
-            lineShift.BeginAnimation(TranslateTransform.XProperty, null);
             line.Measure(new Size(Double.PositiveInfinity, Double.PositiveInfinity));
             lineViewport.Height = line.DesiredSize.Height;
-            var overflow = line.DesiredSize.Width - lineViewport.ActualWidth;
-            if (!lineViewport.IsVisible || lineViewport.ActualWidth <= 0 || overflow < 0.5) return;
+            Scroll(lineShift, TranslateTransform.XProperty, lineViewport.IsVisible,
+                lineViewport.ActualWidth, line.DesiredSize.Width);
+        }
+
+        internal static void Scroll(TranslateTransform shift, DependencyProperty axis, bool visible,
+            double viewport, double length)
+        {
+            shift.BeginAnimation(axis, null);
+            var overflow = length - viewport;
+            if (!visible || viewport <= 0 || overflow < 0.5) return;
 
             const double hold = 0.4;
             var travel = Math.Min(2.5, Math.Max(0.3, overflow / 100));
@@ -126,7 +155,7 @@ namespace TaskbarLyrics
             scroll.KeyFrames.Add(new LinearDoubleKeyFrame(-overflow, TimeSpan.FromSeconds(hold + travel)));
             scroll.KeyFrames.Add(new LinearDoubleKeyFrame(-overflow, TimeSpan.FromSeconds(2 * hold + travel)));
             scroll.KeyFrames.Add(new LinearDoubleKeyFrame(0, TimeSpan.FromSeconds(2 * (hold + travel))));
-            lineShift.BeginAnimation(TranslateTransform.XProperty, scroll);
+            shift.BeginAnimation(axis, scroll);
         }
 
         void Conceal()
@@ -165,19 +194,88 @@ namespace TaskbarLyrics
                 Conceal();
                 return;
             }
-            if (bar.Width < bar.Height || bar.Width < 450 || bar.Height < 16 ||
-                Math.Min(bar.Bottom, desktop.Screen.Bottom) - Math.Max(bar.Top, desktop.Screen.Top) < bar.Height / 2)
+            var dpi = GetDpiForWindow(taskbar);
+            double scale = dpi > 0 ? dpi / 96.0 : 1;
+            IsVertical = bar.Height > bar.Width;
+            if (IsVertical && FullScreenApp(taskbar, desktop.Screen))
+            {
+                Conceal();
+                return;
+            }
+            Rect? gap = IsVertical && settings.AutoVertical ? buttons.GetGap(taskbar, bar.Bounds) : null;
+            var bounds = TaskbarLayout.Bounds(bar.Bounds, desktop.Screen.Bounds, scale, settings, gap);
+            if (bounds.IsEmpty)
             {
                 Conceal();
                 return;
             }
 
-            var dpi = GetDpiForWindow(taskbar);
-            double scale = dpi > 0 ? dpi / 96.0 : 1;
-            int width = Math.Min((int)(settings.Width * scale), bar.Width / 3);
-            int inset = Math.Min((int)(settings.Inset * scale), bar.Width - width);
-            int x = settings.Left ? bar.Left + inset : bar.Right - inset - width;
-            PlaceAboveTaskbar(taskbar, new Rect(x, bar.Top, width, bar.Height), raise);
+            if (IsVertical && settings.SideDisplay != SideMode.Inside)
+                bounds = ApplyEdgeLayout(bounds, desktop.Screen.Bounds, scale, settings.SideDisplay);
+            else
+                ApplyLayout(bounds, scale);
+            PlaceAboveTaskbar(taskbar, bounds, raise);
+        }
+
+        Rect ApplyEdgeLayout(Rect anchor, Rect screen, double scale, SideMode mode)
+        {
+            bool twoLines = mode == SideMode.Hover && !String.IsNullOrEmpty(nextLine.Text);
+            columns.Visibility = Visibility.Collapsed;
+            art.Visibility = Visibility.Visible;
+            nextLine.Visibility = twoLines ? Visibility.Visible : Visibility.Collapsed;
+            if (line.FontSize != 14)
+            {
+                line.FontSize = 14;
+                line.FontWeight = FontWeights.Medium;
+                UpdateScroll();
+            }
+            double width = line.DesiredSize.Width;
+            if (twoLines)
+            {
+                nextLine.Measure(new Size(Double.PositiveInfinity, Double.PositiveInfinity));
+                width = Math.Max(width, nextLine.DesiredSize.Width);
+            }
+            var box = TaskbarLayout.Caption(anchor, screen, scale, width, twoLines);
+            NativePoint pointer;
+            bool show = hasTrack && GetCursorPos(out pointer) &&
+                TaskbarLayout.ShowCaption(mode, anchor, box, new Point(pointer.X, pointer.Y), scale);
+            caption.Visibility = show ? Visibility.Visible : Visibility.Hidden;
+            caption.Background = edgeBackground;
+            caption.Height = twoLines ? 54 : 36;
+            caption.CornerRadius = new CornerRadius(twoLines ? 12 : 18);
+            caption.Padding = new Thickness(14, 0, 14, 0);
+            line.Foreground = nextLine.Foreground = edgeInk;
+            row.Margin = new Thickness(0);
+            bool right = box.Left < anchor.Left;
+            DockPanel.SetDock(art, right ? Dock.Right : Dock.Left);
+            double side = Math.Max(0, (anchor.Width / scale - art.Width) / 2);
+            double inner = side + Math.Ceiling(8 * scale) / scale;
+            art.Margin = right ? new Thickness(inner, 0, side, 0) : new Thickness(side, 0, inner, 0);
+            return Rect.Union(anchor, box);
+        }
+
+        void ApplyLayout(Rect bounds, double scale)
+        {
+            bool vertical = IsVertical;
+            caption.Visibility = vertical ? Visibility.Collapsed : Visibility.Visible;
+            columns.Visibility = vertical ? Visibility.Visible : Visibility.Collapsed;
+            nextLine.Visibility = Visibility.Visible;
+            caption.Background = null;
+            caption.Height = Double.NaN;
+            caption.Padding = new Thickness(0);
+            line.Foreground = nextLine.Foreground = normalInk;
+            if (line.FontSize != 13)
+            {
+                line.FontSize = 13;
+                line.FontWeight = FontWeights.SemiBold;
+                UpdateScroll();
+            }
+            DockPanel.SetDock(art, vertical ? Dock.Top : Dock.Left);
+            row.Margin = vertical ? new Thickness(0, 2, 0, 2) : new Thickness(2, 0, 8, 0);
+            art.Margin = vertical ? new Thickness(0, 0, 0, 6) : new Thickness(0, 0, 8, 0);
+            art.Visibility = vertical && (bounds.Height < 145 * scale || bounds.Width < 30 * scale)
+                ? Visibility.Collapsed : Visibility.Visible;
+            if (vertical) columns.Render(line.Text);
         }
 
         void PlaceAboveTaskbar(IntPtr taskbar, Rect bounds, bool raise)
@@ -197,6 +295,7 @@ namespace TaskbarLyrics
 
         public void RefreshTheme(int? customColor)
         {
+            bool custom = customColor.HasValue;
             if (!customColor.HasValue)
             {
                 var value = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
@@ -204,12 +303,29 @@ namespace TaskbarLyrics
                 customColor = value is int && (int)value == 1 ? 0 : 0xFFFFFF;
             }
             int rgb = customColor.Value;
-            if (foregroundColor == rgb) return;
+            if (foregroundColor == rgb && customInk == custom) return;
             foregroundColor = rgb;
+            customInk = custom;
             var brush = new SolidColorBrush(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
             brush.Freeze();
-            line.Foreground = brush;
-            nextLine.Foreground = brush;
+            normalInk = brush;
+            edgeInk = custom ? brush : Brushes.White;
+            var color = brush.Color;
+            double luminance = 0.2126 * color.ScR + 0.7152 * color.ScG + 0.0722 * color.ScB;
+            edgeBackground = custom && luminance < 0.22 ? LightBackground : DarkBackground;
+            System.Windows.Documents.TextElement.SetForeground(columns, brush);
+        }
+
+        static bool FullScreenApp(IntPtr taskbar, NativeRect screen)
+        {
+            var foreground = GetForegroundWindow();
+            NativeRect bounds;
+            if (foreground == IntPtr.Zero || foreground == taskbar || !GetWindowRect(foreground, out bounds) ||
+                bounds.Left > screen.Left || bounds.Top > screen.Top ||
+                bounds.Right < screen.Right || bounds.Bottom < screen.Bottom) return false;
+            var name = new StringBuilder(64);
+            GetClassName(foreground, name, name.Capacity);
+            return name.ToString() != "Progman" && name.ToString() != "WorkerW";
         }
 
         static bool IsAbove(IntPtr target, IntPtr window)
@@ -224,17 +340,24 @@ namespace TaskbarLyrics
         }
 
         [StructLayout(LayoutKind.Sequential)]
+        struct NativePoint { public int X, Y; }
+
+        [StructLayout(LayoutKind.Sequential)]
         struct NativeRect
         {
             public int Left, Top, Right, Bottom;
             public int Width { get { return Right - Left; } }
             public int Height { get { return Bottom - Top; } }
+            public Rect Bounds { get { return new Rect(Left, Top, Width, Height); } }
         }
 
         [StructLayout(LayoutKind.Sequential)]
         struct MonitorInfo { public int Size; public NativeRect Screen, Work; public int Flags; }
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string name, string title);
+        [DllImport("user32.dll")] static extern bool GetCursorPos(out NativePoint point);
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr handle, StringBuilder name, int size);
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out NativeRect rect);
         [DllImport("user32.dll")] static extern bool IsWindow(IntPtr window);
         [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);

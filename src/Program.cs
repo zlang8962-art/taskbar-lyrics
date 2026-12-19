@@ -101,7 +101,11 @@ namespace TaskbarLyrics
             var automaticColor = new Forms.ToolStripMenuItem("跟随系统", null, (sender, args) => SetTextColor(null));
             var customColor = new Forms.ToolStripMenuItem("自定义颜色…", null, (sender, args) => PickTextColor());
             colors.DropDownItems.AddRange(new Forms.ToolStripItem[] { automaticColor, customColor });
-            settings.DropDownItems.AddRange(new Forms.ToolStripItem[] { startup, colors });
+            var display = new Forms.ToolStripMenuItem("竖向任务栏显示方案");
+            AddDisplayMode(display, "贴边单行", SideMode.Edge);
+            AddDisplayMode(display, "栏内分词", SideMode.Inside);
+            AddDisplayMode(display, "封面悬停展开", SideMode.Hover);
+            settings.DropDownItems.AddRange(new Forms.ToolStripItem[] { display, startup, colors });
             settings.DropDownOpening += delegate {
                 startup.Checked = LoginStartup.IsEnabled();
                 automaticColor.Checked = !store.Settings.TextColor.HasValue;
@@ -124,6 +128,18 @@ namespace TaskbarLyrics
         }
 
         bool Offline { get { return noNetwork || store.Settings.Offline; } }
+
+        void AddDisplayMode(Forms.ToolStripMenuItem parent, string caption, SideMode mode)
+        {
+            var item = new Forms.ToolStripMenuItem(caption);
+            parent.DropDownOpening += delegate { item.Checked = store.Settings.SideDisplay == mode; };
+            item.Click += delegate {
+                if (store.Settings.SideDisplay == mode) return;
+                store.Settings.SideDisplay = mode;
+                SaveSettings();
+            };
+            parent.DropDownItems.Add(item);
+        }
 
         void ToggleStartup()
         {
@@ -505,18 +521,44 @@ namespace TaskbarLyrics
 
         void AdjustPlacement()
         {
-            using (var dialog = MakeDialog("任务栏歌词位置"))
+            bool vertical = window.IsVertical;
+            var settings = store.Settings;
+            using (var dialog = MakeDialog(vertical ? "竖向任务栏歌词位置" : "任务栏歌词位置"))
             {
                 var controls = MakeControls(dialog);
-                var left = new Forms.CheckBox { Text = "从任务栏左边定位", Checked = store.Settings.Left, AutoSize = true };
-                controls.Controls.Add(left);
-                var inset = Number(controls, "距离所选边缘", store.Settings.Inset, 0, 800, 10, 0);
-                var width = Number(controls, "显示宽度", store.Settings.Width, 140, 650, 10, 0);
+                var automatic = new Forms.CheckBox { Text = "自动避开任务栏按钮", Checked = settings.AutoVertical, AutoSize = true };
+                if (vertical)
+                {
+                    dialog.Height += 45;
+                    controls.Controls.Add(automatic);
+                }
+                var start = new Forms.CheckBox { Text = vertical ? "从顶部定位（取消则从底部）" : "从任务栏左边定位",
+                    Checked = vertical ? settings.FromTop : settings.Left, AutoSize = true };
+                controls.Controls.Add(start);
+                var inset = Number(controls, "距离所选边缘", vertical ? settings.VerticalInset : settings.Inset,
+                    0, vertical ? 4000 : 800, 10, 0);
+                var length = Number(controls, vertical ? "最大显示高度" : "显示宽度",
+                    vertical ? settings.VerticalHeight : settings.Width, vertical ? 60 : 140, 650, 10, 0);
+                if (vertical)
+                {
+                    start.Enabled = inset.Enabled = !automatic.Checked;
+                    automatic.CheckedChanged += delegate { start.Enabled = inset.Enabled = !automatic.Checked; };
+                }
                 AddDialogButtons(dialog);
                 if (dialog.ShowDialog() != Forms.DialogResult.OK) return;
-                store.Settings.Left = left.Checked;
-                store.Settings.Inset = (int)inset.Value;
-                store.Settings.Width = (int)width.Value;
+                if (vertical)
+                {
+                    settings.AutoVertical = automatic.Checked;
+                    settings.FromTop = start.Checked;
+                    settings.VerticalInset = (int)inset.Value;
+                    settings.VerticalHeight = (int)length.Value;
+                }
+                else
+                {
+                    settings.Left = start.Checked;
+                    settings.Inset = (int)inset.Value;
+                    settings.Width = (int)length.Value;
+                }
                 SaveSettings();
             }
         }
