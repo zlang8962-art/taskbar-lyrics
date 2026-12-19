@@ -1,6 +1,10 @@
-# 任务栏歌词
+# 任务栏歌词 0.1.5
 
-当前 main 分支支持 Windows 底部和右侧主任务栏，自动跟随任务栏方向。歌词区域可以点击穿透。[已发布的 0.1.4 安装包](https://github.com/zlang8962-art/taskbar-lyrics/releases/tag/v0.1.4) 仅支持横向任务栏。使用右侧任务栏时，请按下方步骤从源码编译。
+在 Windows 底部或右侧主任务栏显示 Spotify 桌面端的同步歌词。程序会跟随任务栏方向调整布局，歌词和封面均可点击穿透。
+
+[下载 Windows x64 安装程序](https://github.com/zlang8962-art/taskbar-lyrics/releases/download/v0.1.5/TaskbarLyrics-Setup-0.1.5-win-x64.exe) · [下载含安装程序和源码的 ZIP](https://github.com/zlang8962-art/taskbar-lyrics/releases/download/v0.1.5/TaskbarLyrics-0.1.5-win-x64.zip)
+
+运行需要 .NET Framework 4.8 或更高版本。升级时请先从托盘退出旧版，再运行安装程序。
 
 底部任务栏显示专辑封面和两行歌词，当前长句横向滚动。右侧任务栏默认使用贴边单行。没有同步歌词时使用歌曲信息，未检测到曲目时收起悬浮歌词。
 
@@ -16,7 +20,7 @@
 
 ## 使用
 
-1. 启动编译好的 `src\bin\TaskbarLyrics.exe`，再在 Spotify 桌面端播放歌曲。
+1. 安装后，从桌面或开始菜单打开「任务栏歌词」，再在 Spotify 桌面端播放歌曲。
 2. 如果两个歌词重叠，在 Lyricify Fusion 的托盘菜单关掉它的任务栏歌词。自用版的托盘图标名为「任务栏歌词」，可能在右下角的折叠菜单里。
 3. 右键托盘图标，选择「调整任务栏位置」。底部任务栏可以调整左右定位、边距和宽度。右侧任务栏默认在按钮之间的最大空白区显示，可设置最大高度。取消「自动避开任务栏按钮」后，可从顶部或底部手动定位。两种方向分别保存设置。
 4. 在托盘的「设置」里，可以开启「开机自启动」，也可以在「字体颜色」里自选颜色或恢复「跟随系统」。自启动默认关闭，开启后会在当前 Windows 用户登录时启动。

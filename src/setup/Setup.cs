@@ -6,8 +6,8 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("任务栏歌词安装程序")]
 [assembly: AssemblyProduct("任务栏歌词")]
-[assembly: AssemblyVersion("0.1.4.0")]
-[assembly: AssemblyFileVersion("0.1.4.0")]
+[assembly: AssemblyVersion("0.1.5.0")]
+[assembly: AssemblyFileVersion("0.1.5.0")]
 
 static class Setup
 {
@@ -18,7 +18,7 @@ static class Setup
     static void Main()
     {
         Application.EnableVisualStyles();
-        if (MessageBox.Show("将为当前 Windows 用户安装任务栏歌词 0.1.4，并添加桌面和开始菜单快捷方式。",
+        if (MessageBox.Show("将为当前 Windows 用户安装任务栏歌词 0.1.5，并添加桌面和开始菜单快捷方式。",
             Name, MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK)
             return;
 

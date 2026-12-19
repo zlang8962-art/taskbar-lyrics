@@ -17,8 +17,8 @@ using PlaybackStatus = Windows.Media.Control.GlobalSystemMediaTransportControlsS
 
 [assembly: System.Reflection.AssemblyTitle("任务栏歌词")]
 [assembly: System.Reflection.AssemblyProduct("任务栏歌词")]
-[assembly: System.Reflection.AssemblyVersion("0.1.4.0")]
-[assembly: System.Reflection.AssemblyFileVersion("0.1.4.0")]
+[assembly: System.Reflection.AssemblyVersion("0.1.5.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.1.5.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace TaskbarLyrics
